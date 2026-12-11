@@ -1,0 +1,41 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Add upstream remote
+        run: |
+          git remote add upstream https://github.com/7Sageer/sublink-worker.git \
+            || git remote set-url upstream https://github.com/7Sageer/sublink-worker.git
+
+      - name: Sync code, keep our workflow files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch upstream main
+          git checkout main
+          # 对齐上游代码（reset 会连带把 workflow 目录覆盖成上游的）
+          git reset --hard upstream/main
+          # 把 workflow 目录恢复成我们自己的，保证推送时 workflow 零改动
+          rm -rf .github/workflows
+          git checkout origin/main -- .github/workflows
+          # 提交并推送
+          git add -A
+          if git diff --cached --quiet; then
+            echo "upstream 无更新，跳过推送"
+          else
+            git commit -m "chore: sync upstream $(date -u +%Y%m%d%H%M)"
+            git push --force-with-lease origin main
+          fi
